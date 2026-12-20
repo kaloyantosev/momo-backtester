@@ -1060,6 +1060,8 @@ async function init() {
   LS.set("momo.v14", true);
   if (saved && !LS.get("momo.v15", false)) { delete saved.close_on_red_session; LS.set("momo.params", saved); }
   LS.set("momo.v15", true);
+  if (saved && !LS.get("momo.v16", false)) { delete saved.close_on_red_session; LS.set("momo.params", saved); }
+  LS.set("momo.v16", true);
   if (saved) Object.entries(saved).forEach(([k, v]) => { if (k in state.params) state.params[k] = (typeof v === "object" && !Array.isArray(v) && v) ? { ...state.params[k], ...v } : v; });
   setTZ(state.params.tz);
   buildParams(); updateBadge(); syncBe(); setDateBounds();

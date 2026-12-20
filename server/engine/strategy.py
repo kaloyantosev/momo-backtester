@@ -77,7 +77,7 @@ DEFAULTS: dict = {
     "min_sl_pips": 0.0, "max_sl_pips": 0.0,
     "close_at_session_end": False,
     "close_at_day_end": True, "day_close_hour": 22,  # every open trade closes at this hour (in tz)
-    "close_on_red_session": False,    # London trade still open at the US check and the US session is red: close at that check
+    "close_on_red_session": True,     # London trade still open at the US check and the US session is red: close at that check
     "close_before_weekend": False, "weekend_close_hour": 23,  # Friday, in tz
     "intrabar_tie": "pessimistic",    # when SL & TP hit inside one bar without finer data
     "subminute_model": "interp",      # without S5 data: interp | open | close of the 1m bar
