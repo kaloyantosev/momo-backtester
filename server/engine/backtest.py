@@ -396,7 +396,7 @@ class _Run:
                 if we and (deadline is None or we < deadline):
                     deadline, why = we, "weekend_close"
             if P.get("exit_on_entry_ema_cross", True):
-                if sgn * (pp.c[k] - pp.ema[k]) < 0:   # any close on the wrong side, however small
+                if sgn * (pp.c[k] - pp.ema[k]) < -float(P["ema_on_line_ticks"]) * pp.tick:
                     close_entry_bar = int(pp.t5[k]) + 300
                     if close_entry_bar > T and (deadline is None or close_entry_bar <= deadline):
                         deadline, why, why_detail = close_entry_bar, "ema_exit", "entry candle closed on the wrong side of the EMA"
@@ -418,7 +418,7 @@ class _Run:
                 if ext < adjust_at:
                     sl_note = (f"closed before the entry candle closed (signal-candle SL was active; "
                                f"would have moved to {sl2})")
-                else:
+                elif reason not in ("ema_exit", "hist_exit"):
                     sl, tp = sl2, tp2
                     risk = sgn * (entry - sl)
                     risk_pips = risk / pp.pip
@@ -530,7 +530,8 @@ def _setup_candles(pp, eff, d, first, C, k, H, S, B):
     digits = 3 if pp.pip == 0.01 else 5
     for j in range(first, k + 1):
         roles = [n for n, b in (("hook", H), ("ST flip", S), ("BOS", B), ("signal", C), ("entry", k)) if b == j]
-        edge = (max(pp.o[j], pp.c[j]) - pp.ema[j]) if d == 1 else (pp.ema[j] - min(pp.o[j], pp.c[j]))
+        # Entry candle EMA-exit checks close vs EMA; BOS checks body edge beyond EMA
+        edge = (d * (pp.c[j] - pp.ema[j])) if j == k else ((max(pp.o[j], pp.c[j]) - pp.ema[j]) if d == 1 else (pp.ema[j] - min(pp.o[j], pp.c[j])))
         h, hp = pp.hist[j], pp.hist[j - 1]
         col = ("dark green" if h > hp else "light green") if h >= 0 else ("light red" if h > hp else "dark red")
         out.append({"t": _iso(pp.t5[j]), "roles": ", ".join(roles),

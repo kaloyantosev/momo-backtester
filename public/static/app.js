@@ -99,6 +99,7 @@ const GROUPS = [
     { key: "close_at_day_end", label: "Close all open trades at the end of the day", type: "check" },
     { key: "day_close_hour", label: "End-of-day close hour (session tz)", type: "number", step: 1 },
     { key: "close_at_session_end", label: "Close open trades at session end", type: "check" },
+    { key: "close_on_red_session", label: "Close London (S1) trades at check 2 if US (S2) ADX is red", type: "check" },
     { key: "close_before_weekend", label: "Close open trades before the weekend", type: "check" },
     { key: "weekend_close_hour", label: "Friday close hour (session tz)", type: "number", step: 1 },
     { key: "intrabar_tie", label: "SL & TP in the same bar without finer data", type: "select", options: [["pessimistic", "Assume SL first (pessimistic)"], ["optimistic", "Assume TP first"]] },
@@ -518,15 +519,16 @@ function setupTable(t) {
   const P = state.data ? state.data.params : state.params;
   const maxr = P.setup_max_range_pips || P.bos_max_range_pips, buf = P.bos_buffer_pips;
   const rows = (t.setup_candles || []).map(c => {
-    const isBos = c.roles.includes("BOS");
+    const isBos = c.roles.includes("BOS"), isEntry = c.roles.includes("entry");
+    const emaCls = isBos ? (c.body_beyond_ema_pips >= buf ? "pos" : "neg") : isEntry ? (c.body_beyond_ema_pips < 0 ? "neg" : "pos") : "hint";
     return `<tr><td>${fmtT(c.t).slice(11)}</td><td class="l">${esc(c.roles)}</td>
       <td class="${maxr && c.range_pips > maxr ? "neg" : ""}">${num(c.range_pips, 1)}</td>
-      <td class="${isBos ? (c.body_beyond_ema_pips >= buf ? "pos" : "neg") : "hint"}">${c.body_beyond_ema_pips > 0 ? "+" : ""}${num(c.body_beyond_ema_pips, 2)}</td>
+      <td class="${emaCls}">${c.body_beyond_ema_pips > 0 ? "+" : ""}${num(c.body_beyond_ema_pips, 2)}</td>
       <td>${esc(c.hist_shown)}</td><td class="l">${esc(c.tv_colour)}${c.counted_as !== (c.tv_colour.includes("green") ? "green" : "red") ? ` → <b>${c.counted_as}</b>` : ""}</td></tr>`;
   }).join("");
   return rows ? `<div class="tc-setup"><label>Setup candles (${tzName()})</label>
     <table><thead><tr><th>Bar</th><th class="l">Role</th><th>Range p</th><th>Body vs EMA p</th><th>Hist</th><th class="l">Colour</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="hint">Range = high–low (max ${maxr}). Body vs EMA = distance from the EMA line to the body edge in the trade direction (BOS needs ≥ ${buf}).</div></div>` : "";
+    <div class="hint">Range = high–low (max ${maxr}). Body vs EMA = body edge beyond EMA for setup bars (BOS needs ≥ ${buf}); close vs EMA for the entry bar.</div></div>` : "";
 }
 
 function renderTrades() {
@@ -606,7 +608,11 @@ function exportCsv() {
   const rows = state.tradeRowsCache || [];
   if (!rows.length) return;
   const keys = Object.keys(rows[0]).filter(k => !k.startsWith("_") || k === "_run");
-  const csv = [keys.join(",")].concat(rows.map(r => keys.map(k => JSON.stringify(r[k] ?? "")).join(","))).join("\n");
+  const cell = v => {
+    const s = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const csv = [keys.join(",")].concat(rows.map(r => keys.map(k => cell(r[k])).join(","))).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
   a.download = "trades.csv"; a.click();
@@ -848,7 +854,7 @@ function renderRules() {
 <h2>Strategy exactly as implemented (current parameters)</h2>
 <h3>1. Session selection — ADX on 1H (${P.tz})</h3>
 <ul>
-<li>At <b>${P.s1_check_hour}:00</b> and <b>${P.s2_check_hour}:00</b> each pair's ADX(${P.adx_len}) is read from ${P.adx_bar === "completed" ? "the <b>last completed</b> 1H candle (e.g. the ${P.s1_check_hour - 1}:00–${P.s1_check_hour}:00 candle at the ${P.s1_check_hour}:00 check)" : "<b>the check-hour candle itself</b> — this matches the labels on the 1H chart but uses up to an hour of future data"}.</li>
+<li>At <b>${P.s1_check_hour}:00</b> and <b>${P.s2_check_hour}:00</b> each pair's ADX(${P.adx_len}) is read from ${P.adx_bar === "completed" ? `the <b>last completed</b> 1H candle (e.g. the ${P.s1_check_hour - 1}:00–${P.s1_check_hour}:00 candle at the ${P.s1_check_hour}:00 check)` : "<b>the check-hour candle itself</b> — this matches the labels on the 1H chart but uses up to an hour of future data"}.</li>
 <li>ADX is the indicator's own <code>calc_adx</code>: Wilder-style running sums seeded from 0, then an SMA(${P.adx_len}) of DX (not TradingView's standard ADX).</li>
 <li>Green when ${P.adx_min} ≤ ADX ≤ ${P.adx_max}. Green at the first check → the pair may be traded ${P.s1_check_hour}:00–${P.s1_end_hour}:00; green at the second → ${P.s2_check_hour}:00–${P.s2_end_hour}:00. Each check is independent and resets daily. ${P.use_adx_filter ? "" : "<b>(ADX filter currently OFF)</b>"}</li>
 </ul>
@@ -879,8 +885,8 @@ function renderRules() {
 <li>${P.exit_on_entry_hist_fade ? "<b>Momentum exit</b>: if the entry candle closes with a weaker histogram than the signal bar (light green for buys / light red for sells), the trade is closed at the <b>open of the next candle</b>." : "Momentum exit off."}</li>
 <li>${P.setup_in_session ? "<b>Whole setup in session</b>: the hook, Supertrend flip, BOS and signal candle must all be inside an ADX-confirmed session, not only the entry." : "Only the entry has to be inside a session."} ${P.setup_max_range_pips > 0 ? `Every setup candle must be ≤ ${P.setup_max_range_pips} pips high–low.` : ""}</li>
 <li><b>MACD after Supertrend</b>: if the Supertrend flips first, the MACD must flip on the same or within ${P.macd_after_st_max} candle(s), otherwise no setup.${P.reject_flat_hook ? " A flip whose last two hook bars show the same value (e.g. −0.00001, −0.00001) is not a hook." : ""} ${P.zero_mode === "zero_is_red" ? "A bar that shows 0.00000 (0.000 on JPY pairs) always counts as red." : P.zero_mode === "literal" ? "A bar that shows 0.00000 (0.000 on JPY pairs) next to a colour change counts as the opposite of the colour TradingView paints." : ""}</li>
-<li>${P.exit_on_entry_ema_cross ? "<b>EMA reversal exit</b>: If the <b>entry candle closes on the wrong side of the EMA</b>, by any distance (below it for buys, above it for sells), the trade exits at the next candle's open." : "EMA reversal exit off."}</li>
-<li>${P.close_before_news_min > 0 ? `Open trades are closed at market <b>${P.close_before_news_min} min before</b> any relevant news.` : "No pre-news close."} ${P.close_at_session_end ? "Trades are closed at session end." : ""} ${P.close_before_weekend ? `Trades are closed Friday ${P.weekend_close_hour}:00.` : ""}</li>
+<li>${P.exit_on_entry_ema_cross ? `<b>EMA reversal exit</b>: If the <b>entry candle closes on the wrong side of the EMA</b> by more than ${P.ema_on_line_ticks} ticks (below it for buys, above it for sells), the trade exits at the next candle's open.` : "EMA reversal exit off."}</li>
+<li>${P.close_before_news_min > 0 ? `Open trades are closed at market <b>${P.close_before_news_min} min before</b> any relevant news.` : "No pre-news close."} ${P.close_at_day_end ? `All open trades close at ${P.day_close_hour}:00 ${tzName()}.` : ""} ${P.close_at_session_end ? "Trades are closed at session end." : ""} ${P.close_on_red_session ? `London trades close at ${P.s2_check_hour}:00 if the US session ADX is red.` : ""} ${P.close_before_weekend ? `Trades are closed Friday ${P.weekend_close_hour}:00.` : ""}</li>
 </ul>
 <h3>5. News</h3>
 <ul><li>TradingView economic calendar, importance ${imp}, all categories, countries ${P.news_countries.join(", ")}; ${P.news_scope === "pair" ? "a pair is only blocked by news of its own two currencies (as indicator 1 does)" : "any listed news blocks every pair"}. Note: GBP news is not in your list, so GBPUSD is only filtered by US news.</li></ul>
@@ -1052,6 +1058,8 @@ async function init() {
   LS.set("momo.v13", true);
   if (saved && !LS.get("momo.v14", false)) { delete saved.news_before_min; LS.set("momo.params", saved); }
   LS.set("momo.v14", true);
+  if (saved && !LS.get("momo.v15", false)) { delete saved.close_on_red_session; LS.set("momo.params", saved); }
+  LS.set("momo.v15", true);
   if (saved) Object.entries(saved).forEach(([k, v]) => { if (k in state.params) state.params[k] = (typeof v === "object" && !Array.isArray(v) && v) ? { ...state.params[k], ...v } : v; });
   setTZ(state.params.tz);
   buildParams(); updateBadge(); syncBe(); setDateBounds();

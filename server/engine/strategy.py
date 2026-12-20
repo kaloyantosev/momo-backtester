@@ -77,7 +77,7 @@ DEFAULTS: dict = {
     "min_sl_pips": 0.0, "max_sl_pips": 0.0,
     "close_at_session_end": False,
     "close_at_day_end": True, "day_close_hour": 22,  # every open trade closes at this hour (in tz)
-    "close_on_red_session": True,     # London trade still open at the US check and the US session is red: close at that check
+    "close_on_red_session": False,    # London trade still open at the US check and the US session is red: close at that check
     "close_before_weekend": False, "weekend_close_hour": 23,  # Friday, in tz
     "intrabar_tie": "pessimistic",    # when SL & TP hit inside one bar without finer data
     "subminute_model": "interp",      # without S5 data: interp | open | close of the 1m bar
@@ -239,6 +239,12 @@ def effective_colors(hist: np.ndarray, eps: float, mode: str):
         z = np.abs(hist) < eps if eps > 0 else hist == 0
         flips = np.nonzero(disp[1:] != disp[:-1])[0] + 1
         for f in flips:
+            if z[f - 1] and z[f]:
+                # two 0-bars straddling 0: flip f-1 to the new side and keep f on it (avoid fake zigzag)
+                if not adj[f - 1]:
+                    eff[f - 1] = not disp[f - 1]
+                    adj[f - 1] = True
+                continue
             for j in (f - 1, f, f + 1):
                 if 0 <= j < len(hist) and z[j] and not adj[j]:
                     eff[j] = not disp[j]
@@ -593,13 +599,13 @@ def simulate_exit(pa: PriceAccess, d: int, k_entry: int, T: int, entry: float, s
             if deadline is not None and t >= deadline:
                 return t, ohlc[0], deadline_reason
             res = check(*ohlc, partial=False)
-            exc(ohlc[1], ohlc[2])
             if res is None:
+                exc(ohlc[1], ohlc[2])
                 trigger(ohlc[1], ohlc[2], ohlc[3], False)
                 continue
-            if res[1] == "tie":
-                return (t, L[0], why_sl()) if tie == "pessimistic" else (t, L[1], "tp")
-            return t, res[0], res[1]
+            px, why = ((L[0], why_sl()) if tie == "pessimistic" else (L[1], "tp")) if res[1] == "tie" else res
+            exc(px, px)
+            return t, px, why
         return None
 
     if deadline is not None and deadline < T:
@@ -619,13 +625,15 @@ def simulate_exit(pa: PriceAccess, d: int, k_entry: int, T: int, entry: float, s
             continue
         # mid fills: the 1m bid low and ask high contain the mid range, so a touch here sends the minute to S5
         ohlc = (b[0], max(b[1], a[1]), min(b[2], a[2]), b[3]) if pa.fill_mid else (b if side == 0 else a)
+        mid_ohlc = (((b + a) / 2) - half if side == 0 else ((b + a) / 2) + half) if pa.fill_mid else ohlc
         at(tb)
         if deadline is not None and tb >= deadline:
             if pa.fill_mid:
                 rows = pa.s5_rows(tb, tb + rs)
                 if rows is not None and len(rows):
+                    tiers.add("S5")
                     return (*walk_s5(rows, tb), ex["worst"], ex["best"], tiers)
-            return tb, ohlc[0], deadline_reason, ex["worst"], ex["best"], tiers
+            return tb, mid_ohlc[0], deadline_reason, ex["worst"], ex["best"], tiers
         partial = tb < T
         tiers.add("1m" if rs == 60 else "5m")
         inside = deadline is not None and tb < deadline < tb + rs
@@ -639,21 +647,22 @@ def simulate_exit(pa: PriceAccess, d: int, k_entry: int, T: int, entry: float, s
                     return (*r, ex["worst"], ex["best"], tiers)
                 continue
         if inside:
-            exc(ohlc[1], ohlc[2])
             if res is not None and res[1] in ("sl", "be", "tie"):
+                exc(L[0], L[0])
                 return max(tb, T), L[0], why_sl(), ex["worst"], ex["best"], tiers
+            exc(mid_ohlc[1], mid_ohlc[2])
             frac = (deadline - tb) / rs
-            return deadline, ohlc[0] + (ohlc[3] - ohlc[0]) * frac, deadline_reason, ex["worst"], ex["best"], tiers
+            return deadline, mid_ohlc[0] + (mid_ohlc[3] - mid_ohlc[0]) * frac, deadline_reason, ex["worst"], ex["best"], tiers
         if res is None:
-            exc(ohlc[1], ohlc[2])
+            exc(mid_ohlc[1], mid_ohlc[2])
             trigger(ohlc[1], ohlc[2], ohlc[3], partial)
             continue
         if res[1] == "tie":
-            exc(ohlc[1], ohlc[2])
             tiers.add("tie-" + tie)
             px, why = (L[0], why_sl()) if tie == "pessimistic" else (L[1], "tp")
+            exc(px, px)
             return max(tb, T), px, why, ex["worst"], ex["best"], tiers
-        exc(ohlc[1], ohlc[2])
+        exc(res[0], res[0])
         return max(tb, T), res[0], res[1], ex["worst"], ex["best"], tiers
     last = pp.bid5[-1, 3] if side == 0 else (pp.ask5[-1, 3] if pp.ask5 is not None else pp.bid5[-1, 3] + pp.spread)
     if deadline is not None and int(pp.t5[-1]) + 300 >= deadline:

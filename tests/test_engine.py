@@ -380,3 +380,50 @@ def test_close_on_the_ema_is_not_a_new_cross():
     pp = _bos_pp([159.896, 159.876, 159.880, 159.846], [159.878, 159.8774, 159.877, 159.874], 0.001)
     bos = find_bos(pp, merge_params({}))
     assert list(bos) == [1, 2, 3] and bos[3][0] == -1 and bos[3][3]
+
+
+def test_double_zero_bars_straddling_zero_do_not_zigzag():
+    # GBPUSD BUY 2026-08-31 shape: strictly rising through two 0.00000 bars (-0.20t, +0.03t)
+    h = np.array([-3.16e-5, -1.93e-5, -1.06e-5, -0.20e-5, 0.03e-5, 2.41e-5])
+    eff, adj = effective_colors(h, EPS, "literal")
+    assert list(eff) == [False, False, False, True, True, True]
+    assert adj[3] and not adj[4]
+    hk = find_hooks(h, eff, 2, 5, tick=1e-5, flat=True)
+    assert 3 in hk and hk[3][:3] == (1, 2, True)
+    # USDCHF SELL 2026-08-12 shape: strictly falling through two 0.00000 bars (+0.49t, -0.19t)
+    h2 = np.array([3.57e-5, 3.55e-5, 2.85e-5, 2.46e-5, 0.49e-5, -0.19e-5, -2.34e-5])
+    eff2, adj2 = effective_colors(h2, EPS, "literal")
+    assert list(eff2) == [True, True, True, True, False, False, False]
+    hk2 = find_hooks(h2, eff2, 2, 5, tick=1e-5, flat=True)
+    assert 4 in hk2 and hk2[4][:3] == (-1, 3, True)
+
+
+def test_setup_candles_uses_close_for_entry_bar_and_body_for_bos():
+    from server.engine.backtest import _setup_candles
+    pp, _ = make_pp([1.1000] * 10)
+    pp.ema[:] = 1.1000
+    pp.o[4], pp.c[4], pp.h[4], pp.l[4] = 1.09990, 1.10012, 1.10015, 1.09988  # BOS
+    pp.o[5], pp.c[5], pp.h[5], pp.l[5] = 1.10012, 1.09995, 1.10014, 1.09992  # entry closes 0.5p below EMA
+    eff = np.ones(10, dtype=bool)
+    rows = _setup_candles(pp, eff, 1, 4, 4, 5, 4, 4, 4)
+    assert rows[0]["body_beyond_ema_pips"] == 1.2
+    assert rows[1]["body_beyond_ema_pips"] == -0.5
+
+
+def test_simulate_exit_mae_bounded_by_sl_and_mid_deadline_fallback():
+    c = np.full(20, 1.1000)
+    pp, P = make_pp(c, h=c + 0.0001, l=c - 0.0001)
+    pp.ask5 = pp.bid5 + 0.0004
+    pa = PriceAccess(pp, P)
+    pa.fill_mid = True
+    T = int(pp.t5[5]) + 30
+    # Bar 7 spikes 30 pips below SL (1.0990); MAE must stop at SL fill (-10 pips), not -30 pips
+    pp.bid5[7, 2] = 1.0970
+    pp.ask5[7, 2] = 1.0974
+    t, px, why, mae, mfe, _ = simulate_exit(pa, 1, 5, T, 1.1000, 1.0990, 1.1016, None, "", "pessimistic")
+    assert why == "sl" and abs(mae - (-0.0010)) < 1e-12
+    # Missing S5 on forced deadline must use mid open (1.1002), not bid open (1.1000)
+    pp.bid5[7, 2] = 1.0999
+    pp.ask5[7, 2] = 1.1003
+    t2, px2, why2, *_ = simulate_exit(pa, 1, 5, T, 1.1000, 1.0990, 1.1016, int(pp.t5[7]), "day_close", "pessimistic")
+    assert why2 == "day_close" and abs(px2 - 1.1002) < 1e-12
