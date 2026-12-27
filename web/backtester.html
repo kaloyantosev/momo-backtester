@@ -302,14 +302,47 @@ body {
   background: var(--pos-bg);
   color: var(--pos);
 }
-.caveat {
-  margin-top: 10px;
-  padding: 8px 12px;
-  border-radius: 7px;
-  background: var(--bg-subtle);
+.best-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+@media (max-width: 1100px) {
+  .best-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .best-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.bkpi {
+  background: var(--bg);
   border: 1px solid var(--line);
-  font-size: 12px;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.bkpi-k {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--muted);
+}
+.bkpi-v {
+  font: 700 18px/1.25 var(--font-mono);
+  margin-top: 4px;
+}
+.bkpi-s {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.rules-list {
+  margin: 0;
+  padding: 12px 18px 14px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
 }
 .best-grid2 {
   display: grid;
@@ -685,17 +718,16 @@ tbody tr.sl-row td:first-child { color: var(--neg); }
     const bs = DATA.bestStrat;
     const panel = document.getElementById("bestStratPanel");
     if (!bs) {
-      panel.innerHTML = `<div class="verdict-card">Best Strat validation data not available.</div>`;
+      panel.innerHTML = `<div class="verdict-card">Best Strat data not available.</div>`;
       return;
     }
     const v = bs.variants[BEST_VAR];
+    const s = v.summary;
     const score = BEST_VAR === "m6_pure_t2" ? bs.verdict.pureT2Score : bs.verdict.momoT4Score;
-    const rb36 = v.robustness.all36;
-    const rbU = v.robustness.unseenOnly;
-    const tot = v.periods.find((p) => p.key === "all36");
-    const uns = v.periods.find((p) => p.key === "unseen_all");
+    const beText = BEST_VAR === "m6_pure_t2" ? "vs 33.3% breakeven" : "intraday exits active";
+    const evDollars = s.avgR * 50;
 
-    const periodRows = v.periods.map((p) => {
+    const yearRows = v.years.map((p) => {
       const rowCls = p.tag === "total" ? "row-hi" : p.tag === "summary" ? "row-sub" : "";
       const tagHtml = p.tag === "blind" ? `<span class="tag-pill tag-blind">Blind</span>`
         : p.tag === "is" ? `<span class="tag-pill tag-is">IS</span>`
@@ -704,110 +736,102 @@ tbody tr.sl-row td:first-child { color: var(--neg); }
         <td>${p.label}${tagHtml}</td>
         <td class="sep mono">${p.n}</td>
         <td class="mono">${fmtPct(p.wrPct)}</td>
-        <td class="mono">${fmtPct(p.tpHitPct)}</td>
         <td class="mono ${p.pf >= 1 ? "pos" : "neg"}">${p.pf.toFixed(2)}</td>
         <td class="mono ${clsSign(p.avgR)}">${fmtEv3(p.avgR)}</td>
-        <td class="mono">${p.tStat >= 0 ? "+" : ""}${p.tStat.toFixed(2)} / ${p.pVal.toFixed(3)}</td>
         <td class="mono ${clsSign(p.fix50Net)}">${fmtUsd(p.fix50Net)}</td>
-        <td class="mono">${fmtPct(p.fix50DdPct)}</td>
       </tr>`;
     }).join("");
 
-    const macroRows = v.macro.map((m) => `<tr>
-      <td><strong>${m.label}</strong><div class="muted" style="font-size:11px">${m.note}</div></td>
-      <td class="sep mono">${m.all36.n}</td>
-      <td class="mono ${clsSign(m.all36.avgR)}">${fmtEv3(m.all36.avgR)}</td>
-      <td class="mono ${m.all36.pf >= 1 ? "pos" : "neg"}">${m.all36.pf.toFixed(2)}</td>
-      <td class="sep mono ${clsSign(m.blind24.avgR)}">${fmtEv3(m.blind24.avgR)} (${m.blind24.n})</td>
-      <td class="sep mono ${clsSign(m.y2526.avgR)}">${fmtEv3(m.y2526.avgR)} (${m.y2526.n})</td>
-    </tr>`).join("");
-
-    const pairRows = v.pairs.map((p) => `<tr>
-      <td class="mono"><strong>${p.pair}</strong></td>
-      <td class="sep mono">${p.all36.n}</td>
-      <td class="mono">${fmtPct(p.all36.tpHitPct)}</td>
-      <td class="mono ${clsSign(p.all36.avgR)}">${fmtEv3(p.all36.avgR)}</td>
-      <td class="mono ${clsSign(p.all36.fix50Net)}">${fmtUsd(p.all36.fix50Net)}</td>
-      <td class="sep mono ${clsSign(p.blind24.avgR)}">${fmtEv3(p.blind24.avgR)} (${p.blind24.n})</td>
-    </tr>`).join("");
-
-    const slipRows = v.slippage2526.map((s) => `<tr>
-      <td class="mono">${s.slipPips.toFixed(1)} pips</td>
-      <td class="sep mono">${s.n}</td>
-      <td class="mono ${s.pf >= 1 ? "pos" : "neg"}">${s.pf.toFixed(2)}</td>
-      <td class="mono ${clsSign(s.avgR)}">${fmtEv3(s.avgR)}</td>
-      <td class="mono ${clsSign(s.fix50Net)}">${fmtUsd(s.fix50Net)}</td>
-      <td class="mono">${s.pVal.toFixed(3)}</td>
-    </tr>`).join("");
+    const bestRrObj = v.rrComparison.reduce((a, b) => (b.avgR > a.avgR ? b : a), v.rrComparison[0]);
+    const rrRows = v.rrComparison.map((r) => {
+      const isPeak = r.rr === bestRrObj.rr;
+      const badge = isPeak
+        ? `<span class="tag-pill tag-blind">Best EV</span>`
+        : (r.recommended ? `<span class="tag-pill tag-oos">3Y Tested</span>` : "");
+      return `<tr class="${isPeak ? "row-hi" : ""}">
+        <td class="mono"><strong>${r.rr.toFixed(1)} : 1</strong>${badge}</td>
+        <td class="sep mono muted">${fmtPct(r.bePct)}</td>
+        <td class="mono ${r.wrPct > r.bePct ? "pos" : "neg"}">${fmtPct(r.wrPct)}</td>
+        <td class="mono ${r.pf >= 1 ? "pos" : "neg"}">${r.pf.toFixed(2)}</td>
+        <td class="mono ${clsSign(r.avgR)}">${fmtEv3(r.avgR)}</td>
+        <td class="mono ${clsSign(r.fix50Net)}">${fmtUsd(r.fix50Net)}</td>
+      </tr>`;
+    }).join("");
 
     panel.innerHTML = `
       <section class="verdict-card">
         <div class="verdict-top">
           <div>
             <h2 class="filter-title" style="margin-bottom:3px">${bs.strategyTitle}</h2>
-            <div class="filter-sub">${bs.rulesSummary}</div>
+            <div class="filter-sub">${bs.subtitle}</div>
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <div class="seg" id="bestVarSeg">
-              <button type="button" data-bvar="m6_pure_t2" class="${BEST_VAR === "m6_pure_t2" ? "active" : ""}">Pure SL &rarr; T2 (2:1)</button>
-              <button type="button" data-bvar="m6_momo_t4" class="${BEST_VAR === "m6_momo_t4" ? "active" : ""}">MOMO Exits &rarr; T4 (4:1)</button>
+              <button type="button" data-bvar="m6_pure_t2" class="${BEST_VAR === "m6_pure_t2" ? "active" : ""}">Pure SL &rarr; 2:1 RR</button>
+              <button type="button" data-bvar="m6_momo_t4" class="${BEST_VAR === "m6_momo_t4" ? "active" : ""}">MOMO Exits &rarr; 4:1 RR</button>
             </div>
             <span class="score-pill">Edge: ${score}</span>
           </div>
         </div>
-        <div style="margin-top:10px;font-size:12.5px">${bs.verdict.headline}</div>
-        <div class="caveat"><strong>2024 Data Caveat:</strong> ${bs.blind2024Caveat}</div>
-      </section>
 
-      <div class="dir-block">
-        <div class="dir-head">
-          <div class="dir-label">
-            <span class="dir-pill all">TEST 1 · BLIND 2024 &amp; FULL 36-MONTH WALK</span>
-            <span>${v.label} · Full 36m: ${tot.n} tr, ${fmtEv3(tot.avgR)}, PF ${tot.pf.toFixed(2)} (p=${tot.pVal.toFixed(3)})</span>
+        <div class="best-kpis">
+          <div class="bkpi">
+            <div class="bkpi-k">Best RR Ratio</div>
+            <div class="bkpi-v" style="color:var(--accent)">${BEST_VAR === "m6_pure_t2" ? "2.0–2.5 : 1" : "2.5–4.0 : 1"}</div>
+            <div class="bkpi-s">3Y tested at ${v.recommendedRR}</div>
           </div>
-          <span class="dir-meta">M8 Clean-Hook LONG: Blind 24 ${fmtEv3(v.m8Clean.blind24.avgR)} (${v.m8Clean.blind24.n}) · 36m ${fmtEv3(v.m8Clean.all36.avgR)} (${v.m8Clean.all36.n})</span>
+          <div class="bkpi">
+            <div class="bkpi-k">Win Rate (3Y)</div>
+            <div class="bkpi-v pos">${fmtPct(s.wrPct)}</div>
+            <div class="bkpi-s">${beText} · Blind ${fmtPct(s.unseenWrPct)}</div>
+          </div>
+          <div class="bkpi">
+            <div class="bkpi-k">Net EV / Trade</div>
+            <div class="bkpi-v pos">${fmtEv3(s.avgR)}</div>
+            <div class="bkpi-s">${evDollars >= 0 ? "+" : "-"}$${Math.abs(evDollars).toFixed(2)} avg per $50 risk</div>
+          </div>
+          <div class="bkpi">
+            <div class="bkpi-k">Trades Tested</div>
+            <div class="bkpi-v">${s.n}</div>
+            <div class="bkpi-s">3 full years (${s.unseenN} blind/unseen)</div>
+          </div>
+          <div class="bkpi">
+            <div class="bkpi-k">Profit Factor &amp; DD</div>
+            <div class="bkpi-v pos">${s.pf.toFixed(2)}</div>
+            <div class="bkpi-s">Max DD ${fmtPct(s.fix50DdPct)} · ${s.posPairs}/6 pairs +</div>
+          </div>
+          <div class="bkpi">
+            <div class="bkpi-k">Prop Pass Odds</div>
+            <div class="bkpi-v pos">${fmtPct(s.propPassPct)}</div>
+            <div class="bkpi-s">8% target / 10% DD (~${s.propMedTrades} tr)</div>
+          </div>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Period</th>
-                <th class="sep">Trades</th>
-                <th>Win %</th>
-                <th>TP Hit %</th>
-                <th>PF</th>
-                <th>Net EV (R)</th>
-                <th>t / p-val</th>
-                <th>Fix $50 Net</th>
-                <th>Fix $50 DD</th>
-              </tr>
-            </thead>
-            <tbody>${periodRows}</tbody>
-          </table>
-        </div>
-      </div>
+
+        <div style="margin-top:12px;font-size:12.5px;color:var(--muted)">${bs.verdict.note}</div>
+      </section>
 
       <div class="best-grid2">
         <div class="dir-block">
           <div class="dir-head">
             <div class="dir-label">
-              <span class="dir-pill up">TEST 2 · MACRO USD-DIRECTION BIAS</span>
-              <span>Is LONG-only a fake USD bet?</span>
+              <span class="dir-pill all">3-YEAR RESULTS (NEWS FILTER ON)</span>
+              <span>${s.n} trades · p = ${s.pVal.toFixed(4)}</span>
             </div>
+            <span class="dir-meta">0 spread · $5/lot comm</span>
           </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Currency Group</th>
-                  <th class="sep">36m N</th>
-                  <th>36m EV</th>
-                  <th>36m PF</th>
-                  <th class="sep">Blind 24 EV</th>
-                  <th class="sep">25–26 EV</th>
+                  <th>Period</th>
+                  <th class="sep">Trades</th>
+                  <th>Win %</th>
+                  <th>PF</th>
+                  <th>Net EV</th>
+                  <th>Profit ($50/tr)</th>
                 </tr>
               </thead>
-              <tbody>${macroRows}</tbody>
+              <tbody>${yearRows}</tbody>
             </table>
           </div>
         </div>
@@ -815,23 +839,24 @@ tbody tr.sl-row td:first-child { color: var(--neg); }
         <div class="dir-block">
           <div class="dir-head">
             <div class="dir-label">
-              <span class="dir-pill all">TEST 2B · 36-MONTH PAIR DISPERSION</span>
-              <span>All 6 OANDA Pairs (BUY only)</span>
+              <span class="dir-pill up">WHICH RR RATIO TO USE</span>
+              <span>23m OANDA sweep (BUY only)</span>
             </div>
+            <span class="dir-meta">Peak: ${bestRrObj.rr.toFixed(1)}:1 (${fmtEv3(bestRrObj.avgR)})</span>
           </div>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Pair</th>
-                  <th class="sep">36m N</th>
-                  <th>TP %</th>
-                  <th>36m EV</th>
-                  <th>Fix $50</th>
-                  <th class="sep">Blind 24 EV</th>
+                  <th>RR Ratio</th>
+                  <th class="sep">Breakeven</th>
+                  <th>Win %</th>
+                  <th>PF</th>
+                  <th>Net EV</th>
+                  <th>Profit ($50/tr)</th>
                 </tr>
               </thead>
-              <tbody>${pairRows}</tbody>
+              <tbody>${rrRows}</tbody>
             </table>
           </div>
         </div>
@@ -840,48 +865,14 @@ tbody tr.sl-row td:first-child { color: var(--neg); }
       <div class="dir-block">
         <div class="dir-head">
           <div class="dir-label">
-            <span class="dir-pill dn">TEST 3 · MULTIPLE-TESTING, BOOTSTRAP &amp; SLIPPAGE</span>
-            <span>Adjusted for 120 screened variants + $5/lot comm</span>
+            <span class="dir-pill all">EXACT RULES TO TRADE</span>
+            <span>${v.exitRule}</span>
           </div>
-          <span class="dir-meta">Prop sim: +8% target before -10% DD at 1% risk/trade (5,000 trials)</span>
+          <span class="dir-meta">${bs.calendarInfo}</span>
         </div>
-        <div class="kpi-strip">
-          <div class="kpi">
-            <div class="kpi-label">Full 36m Bootstrap (n=${tot.n})</div>
-            <div class="kpi-main"><span class="kpi-n pos">${fmtPct(rb36.bootProbPosPct)} &gt; 0</span></div>
-            <div class="kpi-meta">95% CI: [${fmtEv3(rb36.ci95Lo)}, ${fmtEv3(rb36.ci95Hi)}]</div>
-          </div>
-          <div class="kpi">
-            <div class="kpi-label">Multiple-Testing p-Value</div>
-            <div class="kpi-main"><span class="kpi-n">Raw ${rb36.rawP.toFixed(4)}</span><span class="kpi-sl">Bonf ${rb36.bonfP.toFixed(2)}</span></div>
-            <div class="kpi-meta">Bonferroni across ${rb36.nScreened} screened configs</div>
-          </div>
-          <div class="kpi">
-            <div class="kpi-label">Strictly Unseen Only (n=${uns.n})</div>
-            <div class="kpi-main"><span class="kpi-n ${clsSign(uns.avgR)}">${fmtEv3(uns.avgR)}</span><span class="kpi-t1">P(&gt;0) ${fmtPct(rbU.bootProbPosPct)}</span></div>
-            <div class="kpi-meta">Pre-registered raw p = ${rbU.rawP.toFixed(3)} · PF ${uns.pf.toFixed(2)}</div>
-          </div>
-          <div class="kpi">
-            <div class="kpi-label">Prop 8%/10% Pass Rate</div>
-            <div class="kpi-main"><span class="kpi-n pos">36m: ${fmtPct(rb36.propPassPct)}</span><span class="kpi-t1">Unseen: ${fmtPct(rbU.propPassPct)}</span></div>
-            <div class="kpi-meta">Median ${rb36.propMedTrades} trades to pass</div>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Round-Turn Slippage (2025–2026 BUY, + $5/lot comm)</th>
-                <th class="sep">Trades</th>
-                <th>PF</th>
-                <th>Net EV (R)</th>
-                <th>Fix $50 Net</th>
-                <th>p-val</th>
-              </tr>
-            </thead>
-            <tbody>${slipRows}</tbody>
-          </table>
-        </div>
+        <ul class="rules-list">
+          ${bs.rulesList.map((line) => `<li>${line}</li>`).join("")}
+        </ul>
       </div>
     `;
 
