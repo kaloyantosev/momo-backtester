@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOMO FX — Multi-Strategy Target &amp; Stop-Loss Backtester</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #fafaf9;
+  --surface: #ffffff;
+  --bg-subtle: rgba(24, 24, 27, 0.03);
+  --line: #e4e4e7;
+  --line-soft: rgba(228, 228, 231, 0.65);
+  --fg: #18181b;
+  --muted: #71717a;
+  --accent: #2563eb;
+  --accent-bg: rgba(37, 99, 235, 0.09);
+  --accent-bd: rgba(37, 99, 235, 0.25);
+  --pos: #059669;
+  --pos-bg: rgba(5, 150, 105, 0.11);
+  --neg: #dc2626;
+  --neg-bg: rgba(220, 38, 38, 0.10);
+  --font-sans: 'Inter', system-ui, -apple-system, Segoe UI, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c0c0e;
+    --surface: #16161a;
+    --bg-subtle: rgba(255, 255, 255, 0.03);
+    --line: #2a2a30;
+    --line-soft: rgba(42, 42, 48, 0.65);
+    --fg: #ececf0;
+    --muted: #91919b;
+    --accent: #60a5fa;
+    --accent-bg: rgba(96, 165, 250, 0.14);
+    --accent-bd: rgba(96, 165, 250, 0.32);
+    --pos: #34d399;
+    --pos-bg: rgba(52, 211, 153, 0.12);
+    --neg: #f87171;
+    --neg-bg: rgba(248, 113, 113, 0.11);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c0c0e;
+  --surface: #16161a;
+  --bg-subtle: rgba(255, 255, 255, 0.03);
+  --line: #2a2a30;
+  --line-soft: rgba(42, 42, 48, 0.65);
+  --fg: #ececf0;
+  --muted: #91919b;
+  --accent: #60a5fa;
+  --accent-bg: rgba(96, 165, 250, 0.14);
+  --accent-bd: rgba(96, 165, 250, 0.32);
+  --pos: #34d399;
+  --pos-bg: rgba(52, 211, 153, 0.12);
+  --neg: #f87171;
+  --neg-bg: rgba(248, 113, 113, 0.11);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.45 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+.mono { font-family: var(--font-mono); }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.pos { color: var(--pos); }
+.neg { color: var(--neg); }
+
+.topbar {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.topbar-in {
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 8px 20px;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.brand-badge {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 5px;
+  font: 600 11px/1.2 var(--font-mono);
+  color: var(--accent);
+}
+.nav-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+}
+.nav-link {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+.nav-link:hover { color: var(--fg); background: var(--bg-subtle); }
+.nav-link.active {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border-color: var(--accent-bd);
+  font-weight: 600;
+}
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.theme-btn {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font: 500 12px var(--font-sans);
+  cursor: pointer;
+}
+
+.wrap {
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 18px 20px 56px;
+}
+
+.intro {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 900px) {
+  .intro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.intro-k {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.intro-v { font: 600 14px var(--font-mono); margin-top: 3px; }
+.intro-s { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+.controls {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+}
+.ctrl-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ctrl-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.seg {
+  display: inline-flex;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 500 12px var(--font-sans);
+  padding: 4px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.seg button:hover { color: var(--fg); }
+.seg button.active {
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 24px;
+}
+@media (max-width: 1100px) {
+  .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .summary-strip { grid-template-columns: 1fr; }
+}
+.sum-card {
+  display: block;
+  text-decoration: none;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 12px;
+  transition: border-color 0.12s ease;
+}
+.sum-card:hover { border-color: var(--accent); }
+.sum-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sum-code {
+  font: 700 11px var(--font-mono);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.sum-ev { font: 600 12px var(--font-mono); }
+.sum-name {
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sum-meta {
+  margin-top: 2px;
+  font: 11px var(--font-mono);
+  color: var(--muted);
+}
+
+.filter-section {
+  margin-bottom: 32px;
+  scroll-margin-top: 68px;
+}
+.filter-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.filter-title { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.015em; }
+.filter-sub { font-size: 12px; color: var(--muted); }
+
+.dir-block {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+details.dir-block > summary.dir-head {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+details.dir-block > summary.dir-head::-webkit-details-marker { display: none; }
+details.dir-block:not([open]) > summary.dir-head { border-bottom: 0; }
+.toggle-hint {
+  font: 500 11px var(--font-mono);
+  color: var(--muted);
+}
+details.dir-block[open] .toggle-hint::before { content: "▼ Hide"; }
+details.dir-block:not([open]) .toggle-hint::before { content: "▶ Click to expand"; }
+.dir-head {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dir-label {
+  font-size: 13.5px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dir-pill {
+  font: 600 10.5px/1 var(--font-mono);
+  padding: 3px 7px;
+  border-radius: 5px;
+}
+.dir-pill.all { background: var(--accent-bg); color: var(--accent); }
+.dir-pill.up { background: var(--pos-bg); color: var(--pos); }
+.dir-pill.dn { background: var(--neg-bg); color: var(--neg); }
+.dir-meta { font: 11.5px var(--font-mono); color: var(--muted); }
+
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+}
+.kpi-strip.cols-6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+@media (max-width: 1100px) {
+  .kpi-strip.cols-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .kpi-strip, .kpi-strip.cols-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.kpi {
+  padding: 11px 14px;
+  border-right: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line-soft);
+}
+.kpi:last-child { border-right: 0; }
+.kpi-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.kpi-main {
+  margin-top: 4px;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.kpi-n { font: 600 13.5px var(--font-mono); }
+.kpi-sl { font: 600 11.5px var(--font-mono); color: var(--neg); }
+.kpi-t1 { font: 600 11.5px var(--font-mono); }
+.kpi-meta { margin-top: 3px; font: 11px var(--font-mono); color: var(--muted); }
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+thead th {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 8px 10px;
+  text-align: right;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+thead th:first-child, tbody td:first-child { text-align: left; padding-left: 14px; }
+thead tr.group-row th {
+  text-align: center;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--line-soft);
+  padding: 6px 10px;
+  font-size: 11px;
+  color: var(--fg);
+}
+thead tr.group-row th:first-child { text-align: left; }
+th.sep, td.sep { border-left: 1px solid var(--line); }
+
+tbody tr { border-bottom: 1px solid var(--line-soft); }
+tbody tr:last-child { border-bottom: 0; }
+tbody tr:hover { background: var(--bg-subtle); }
+tbody td {
+  padding: 7px 10px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+tbody tr.sl-row { background: var(--neg-bg); font-weight: 600; }
+tbody tr.sl-row td:first-child { color: var(--neg); }
+.pct-cell { font: 600 12.5px var(--font-mono); }
+.pct-cell.edge-pos { color: var(--pos); background: var(--pos-bg); }
+.pct-cell.edge-neg { color: var(--neg); }
+.ev-cell { font: 500 11.5px var(--font-mono); }
+.be-tag {
+  font: 500 11px var(--font-mono);
+  color: var(--muted);
+  margin-left: 6px;
+}
+.days-cell { font: 11.5px var(--font-mono); color: var(--muted); }
+.foot {
+  margin-top: 16px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <span class="brand-badge">MOMO FX</span>
+      <span>Multi-Strategy Target &amp; Stop-Loss Backtester</span>
+      <nav class="nav-links" aria-label="Pages">
+        <a class="nav-link" href="/">Home</a>
+        <a class="nav-link" href="/dashboard">Dashboard</a>
+        <a class="nav-link active" href="/backtester">Backtester</a>
+      </nav>
+    </div>
+    <div class="top-right">
+      <span id="metaTop">Loading backtest data...</span>
+      <button id="themeBtn" class="theme-btn" type="button">Theme</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <div><div class="intro-k">Pairs Analyzed</div><div class="intro-v" id="iPairs">6 OANDA FX Pairs</div><div class="intro-s" id="iPairList">EURJPY · EURUSD · AUDUSD · GBPUSD · USDJPY · USDCHF</div></div>
+    <div><div class="intro-k">Entry &amp; Stop Loss</div><div class="intro-v">MOMO Rules · ST SL</div><div class="intro-s">MOMO Supertrend SL (avg signal/entry or big-candle ST); T1–T12 derived from SL</div></div>
+    <div><div class="intro-k">Breakeven Edge Color</div><div class="intro-v"><span class="pos">Green &gt; BE%</span> · <span class="neg">Red &le; BE%</span></div><div class="intro-s">Breakeven odds = 1 / (R + 1); Net EV includes $5/lot prop commission (0 spread)</div></div>
+    <div><div class="intro-k">History &amp; Execution</div><div class="intro-v" id="iHist">2024-12 → 2026-11 · S5/1m</div><div class="intro-s">Conservative SL-first on same bar · Not bound to 1:1</div></div>
+  </section>
+
+  <section class="controls" aria-label="View options">
+    <div class="ctrl-group">
+      <span class="ctrl-label">Exit model</span>
+      <div class="seg" id="modeSeg">
+        <button type="button" data-mode="sl_only" class="active">Pure SL &rarr; T1–T12</button>
+        <button type="button" data-mode="momo_exits">With MOMO Exits (EMA / News / EOD)</button>
+      </div>
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Breakdown</span>
+      <div class="seg" id="viewSeg">
+        <button type="button" data-view="periods" class="active">By Period (IS / OOS)</button>
+        <button type="button" data-view="pairs">By Pair (6 FX)</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="summary-strip" id="summaryStrip"></div>
+  <div id="sections"></div>
+
+  <footer class="foot">
+    Methodology: Each MOMO strategy enters at exact OANDA S5/1m mid fill (zero spread, prop-firm $5/lot round-turn commission included in Net EV). Stop loss follows MOMO's Supertrend rule (signal-candle ST until entry bar closes, then average of signal and entry ST, or entry ST on big candles &ge; 9p). Targets T1 (1:1) through T12 (12:1) are derived directly from active SL risk distance without capping trades at 1:1. In Pure SL mode, price is walked forward across S5/1m/5m bars until SL hits (conservative SL-first on same bar). In MOMO Exits mode, EMA entry-candle exit, pre-news close, red-session close, and 22:00 BGN day-end close also terminate trades before further targets. Green cells beat breakeven 1/(R+1); Net EV (R) shows average R per trade after $5/lot commission. Not investment advice.
+  </footer>
+</main>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const savedTheme = localStorage.getItem("theme");
+  if (savedTheme === "dark" || savedTheme === "light") root.setAttribute("data-theme", savedTheme);
+  document.getElementById("themeBtn").addEventListener("click", () => {
+    const cur = root.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const next = cur === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    localStorage.setItem("theme", next);
+  });
+
+  let DATA = null;
+  let MODE = "sl_only";
+  let VIEW = "periods";
+
+  const fmtPct = (v) => (v == null ? "—" : `${v.toFixed(1)}%`);
+  const fmtEv = (v) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}R`);
+  const fmtHrs = (avg, sd) => {
+    if (avg == null) return "—";
+    if (sd == null) return `${avg.toFixed(1)}h`;
+    return `${avg.toFixed(1)} ± ${sd.toFixed(1)}h`;
+  };
+  const fmtPips = (avg, sd) => {
+    if (avg == null) return "—";
+    if (sd == null) return `${avg.toFixed(1)}p`;
+    return `${avg.toFixed(1)} ± ${sd.toFixed(1)}p`;
+  };
+
+  function kpiCard(label, b) {
+    const t1 = b.targets[0]?.pct ?? 0;
+    const t1Cls = t1 > 50 ? "pos" : "neg";
+    const evCls = (b.bestEvR ?? 0) > 0 ? "pos" : "neg";
+    const openLbl = MODE === "sl_only" ? "Open" : "Rule exit";
+    return `<div class="kpi">
+      <div class="kpi-label">${label}</div>
+      <div class="kpi-main">
+        <span class="kpi-n">${b.n.toLocaleString()} tr</span>
+        <span class="kpi-t1 ${t1Cls}">T1: ${fmtPct(t1)}</span>
+        <span class="kpi-sl">SL&lt;1:1: ${fmtPct(b.slBeforeT1Pct)}</span>
+      </div>
+      <div class="kpi-meta">SL: ${fmtPips(b.avgSlPips, b.sdSlPips)} · ${openLbl}: ${fmtPct(b.openBeforeT1Pct)}</div>
+      <div class="kpi-meta">Best Net EV: <span class="${evCls}">${fmtEv(b.bestEvR)}${b.bestR ? ` @ T${b.bestR}` : ""}</span></div>
+    </div>`;
+  }
+
+  function renderDirectionBlock(dirKey, dirObj) {
+    const showEvCol = VIEW === "periods";
+    const cols = VIEW === "periods"
+      ? DATA.periods.map((p) => ({ key: p.key, label: `${p.label} (${dirObj.periods[p.key].n.toLocaleString()})`, b: dirObj.periods[p.key] }))
+      : DATA.pairs.map((p) => ({ key: p, label: `${p} (${dirObj.pairs[p].n.toLocaleString()})`, b: dirObj.pairs[p] }));
+
+    const span = showEvCol ? 3 : 2;
+    const slCells = cols.map((c) => {
+      const b = c.b;
+      return `<td class="sep pct-cell neg">${fmtPct(b.slBeforeT1Pct)}</td>` +
+        (showEvCol ? `<td class="ev-cell muted">—</td>` : "") +
+        `<td class="days-cell">${fmtHrs(b.slBeforeT1AvgHrs, b.slBeforeT1SdHrs)}</td>`;
+    }).join("");
+
+    const targetRows = Array.from({ length: 12 }, (_, idx) => {
+      const r = idx + 1;
+      const bePct = 100 / (r + 1);
+      const cells = cols.map((c) => {
+        const t = c.b.targets[idx];
+        const edgeCls = t.pct > bePct ? "edge-pos" : "edge-neg";
+        const evCls = t.evR > 0 ? "pos" : "neg";
+        const title = `Net EV after $5/lot comm: ${fmtEv(t.evR)} (${t.hits}/${c.b.n} hits)`;
+        return `<td class="sep pct-cell ${edgeCls}" title="${title}">${fmtPct(t.pct)}</td>` +
+          (showEvCol ? `<td class="ev-cell ${evCls}" title="${title}">${fmtEv(t.evR)}</td>` : "") +
+          `<td class="days-cell">${fmtHrs(t.avgHrs, t.sdHrs)}</td>`;
+      }).join("");
+      return `<tr>
+        <td class="mono"><strong>T${r}</strong> <span class="muted">(${r}:1)</span><span class="be-tag">${bePct.toFixed(1)}%</span></td>
+        ${cells}
+      </tr>`;
+    }).join("");
+
+    const bodyHtml = `<div class="kpi-strip${VIEW === "pairs" ? " cols-6" : ""}">
+        ${cols.map((c) => kpiCard(c.label.replace(/\s*\(\d[\d,]*\)$/, ""), c.b)).join("")}
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr class="group-row">
+              <th>Target · Breakeven %</th>
+              ${cols.map((c) => `<th colspan="${span}" class="sep">${c.label}</th>`).join("")}
+            </tr>
+            <tr>
+              <th>Multiple of SL (1 / (R+1))</th>
+              ${cols.map(() => `<th class="sep">% Hit</th>${showEvCol ? "<th>Net EV</th>" : ""}<th>Avg &plusmn; SD (Hrs)</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="sl-row">
+              <td class="mono">SL before 1:1 <span class="be-tag">50.0%</span></td>
+              ${slCells}
+            </tr>
+            ${targetRows}
+          </tbody>
+        </table>
+      </div>`;
+
+    const allB = dirObj.periods.all;
+    const t1 = fmtPct(allB.targets[0]?.pct);
+    const evStr = `${fmtEv(allB.bestEvR)}${allB.bestR ? ` @ T${allB.bestR}` : ""}`;
+
+    if (dirKey === "both") {
+      return `<div class="dir-block">
+        <div class="dir-head">
+          <div class="dir-label">
+            <span class="dir-pill all">ALL (BUY + SELL)</span>
+            <span>${allB.n.toLocaleString()} total trades &middot; T1: ${t1} &middot; Best Net EV: <span class="${(allB.bestEvR ?? 0) > 0 ? "pos" : "neg"}">${evStr}</span></span>
+          </div>
+          <span class="dir-meta">Green = % Hit &gt; Breakeven % &middot; Red = % Hit &le; Breakeven %</span>
+        </div>
+        ${bodyHtml}
+      </div>`;
+    }
+
+    const isLong = dirKey === "long";
+    return `<details class="dir-block">
+      <summary class="dir-head">
+        <div class="dir-label">
+          <span class="dir-pill ${isLong ? "up" : "dn"}">${isLong ? "&#9650; LONG (BUY)" : "&#9660; SHORT (SELL)"}</span>
+          <span>${allB.n.toLocaleString()} trades &middot; T1: ${t1} &middot; SL&lt;1:1: ${fmtPct(allB.slBeforeT1Pct)} &middot; Best EV: ${evStr}</span>
+        </div>
+        <span class="toggle-hint"></span>
+      </summary>
+      ${bodyHtml}
+    </details>`;
+  }
+
+  function renderAll() {
+    if (!DATA) return;
+    const order = DATA.strategyOrder;
+    document.getElementById("summaryStrip").innerHTML = order.map((key) => {
+      const s = DATA.strategies[key];
+      const bAll = s.modes[MODE].both.periods.all;
+      const b26 = s.modes[MODE].both.periods.y2026;
+      const evCls = (bAll.bestEvR ?? 0) > 0 ? "pos" : "neg";
+      return `<a class="sum-card" href="#strat-${key}">
+        <div class="sum-top">
+          <span class="sum-code">${s.code}</span>
+          <span class="sum-ev ${evCls}">${fmtEv(bAll.bestEvR)}${bAll.bestR ? ` @ T${bAll.bestR}` : ""}</span>
+        </div>
+        <div class="sum-name">${s.title.replace(/^M\d+\s*—\s*/, "")}</div>
+        <div class="sum-meta">${bAll.n} tr · T1 ${fmtPct(bAll.targets[0]?.pct)} · 26 OOS ${fmtEv(b26.bestEvR)}</div>
+      </a>`;
+    }).join("");
+
+    document.getElementById("sections").innerHTML = order.map((key) => {
+      const s = DATA.strategies[key];
+      const m = s.modes[MODE];
+      return `<section class="filter-section" id="strat-${key}">
+        <div class="filter-banner">
+          <h2 class="filter-title">${s.title}</h2>
+          <span class="filter-sub">${s.sub}</span>
+        </div>
+        ${renderDirectionBlock("both", m.both)}
+        ${renderDirectionBlock("long", m.long)}
+        ${renderDirectionBlock("short", m.short)}
+      </section>`;
+    }).join("");
+  }
+
+  document.getElementById("modeSeg").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-mode]");
+    if (!btn) return;
+    MODE = btn.dataset.mode;
+    document.querySelectorAll("#modeSeg button").forEach((b) => b.classList.toggle("active", b === btn));
+    renderAll();
+  });
+
+  document.getElementById("viewSeg").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-view]");
+    if (!btn) return;
+    VIEW = btn.dataset.view;
+    document.querySelectorAll("#viewSeg button").forEach((b) => b.classList.toggle("active", b === btn));
+    renderAll();
+  });
+
+  fetch("/static/momo_r_backtest.json", { cache: "no-store" })
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
+    .then((d) => {
+      DATA = d;
+      document.getElementById("metaTop").textContent =
+        `${d.pairs.length} FX pairs · ${d.dateRange.start} → ${d.dateRange.end} · Generated ${d.generatedAt.replace("T", " ").replace("Z", " UTC")}`;
+      document.getElementById("iPairs").textContent = `${d.pairs.length} OANDA FX Pairs`;
+      document.getElementById("iPairList").textContent = d.pairs.join(" · ");
+      document.getElementById("iHist").textContent = `${d.dateRange.start.slice(0, 7)} → ${d.dateRange.end.slice(0, 7)} · S5/1m`;
+      renderAll();
+    })
+    .catch((err) => {
+      document.getElementById("metaTop").textContent = `Failed to load backtest data (${err.message})`;
+    });
+})();
+</script>
+</body>
+</html>

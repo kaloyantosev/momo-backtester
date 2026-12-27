@@ -195,6 +195,11 @@ def dashboard():
     return _page("index.html")
 
 
+@app.get("/backtester")
+def backtester():
+    return _page("backtester.html")
+
+
 
 @app.get("/api/config")
 def config():
