@@ -64,6 +64,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; }
 body {
   margin: 0;
@@ -315,7 +316,7 @@ body {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
-@media (max-width: 960px) {
+@media (max-width: 1320px) {
   .best-grid2 { grid-template-columns: 1fr; }
 }
 .row-hi { background: var(--accent-bg); font-weight: 600; }
